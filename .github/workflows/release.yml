@@ -189,7 +189,7 @@ jobs:
           upload-artifact: false
           upload-release-assets: false
       - name: Attest where every download came from
-        uses: actions/attest-build-provenance@v3
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: dist/*
       - uses: softprops/action-gh-release@v2
