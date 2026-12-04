@@ -108,6 +108,25 @@ Run the daemon as a service so it starts at boot: `sudo periwire service install
 `periwire service print` for the launchd/systemd definition. Whenever a daemon runs (from a terminal, as a service, or started by an AI assistant) a taskbar icon appears;
 closing the desktop app's window hides it to that icon ([how it works](docs/GUI.md#run)). Turn it off with `--no-tray`.
 
+## Updating
+
+Update the way you installed, then **restart the daemon**: a daemon that was already running keeps the old program in memory until it is restarted, so an updated command line talking to an old daemon is the most common reason an update "didn't take".
+
+| Installed with | Update with |
+|---|---|
+| the desktop app | **Settings → Check for updates → Install** (the app restarts into the new version, and so does a daemon the app started) |
+| a copy you unpacked, the install script, or the AppImage | `periwire self-update` (checks the download's SHA-256 first; `--dry-run` shows the steps) |
+| the `.deb` | install the new `.deb` (`sudo apt install ./periwire_X.Y.Z_amd64.deb`) |
+| the macOS `.dmg` | drag the new *PeriWire* over the old one in Applications |
+| Windows installer | run the new `-setup.exe`; or `periwire self-update` for a copy that is not from the installer |
+| an AI assistant | `periwire_update_check` says whether a newer release exists; installing stays your decision (run one of the above) |
+
+After an update: `periwire stop`, then start it again (`periwire daemon`, or restart the service), and confirm with `periwire --version` and `periwire status`
+(or `periwire doctor`): both warn when the daemon is older than the program you are running. Check nothing is shared or attached first (`periwire status`): stopping the daemon returns devices to their computer.
+
+Do not copy the new program over the old one by hand while the daemon runs: on Windows the running file is locked and a half-replaced copy is worse than none, and on every system the daemon keeps running the old code anyway.
+If you must, `periwire stop` first, replace `periwire` **and** `periwire-gui` together, then start the daemon. Your identity, trusted computers and settings are not touched by any of this.
+
 ## What it can do
 
 | | |

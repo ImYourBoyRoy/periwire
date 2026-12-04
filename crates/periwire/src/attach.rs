@@ -463,8 +463,17 @@ async fn once(att: &Arc<Attachment>, cancel: &mut watch::Receiver<bool>) -> Resu
     let accel_on = import::request_flags(&mut remote, import::session_flags(att.read_only, att.auto)).await? & usbip_proto::FLAG_ACCEL != 0;
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let lport = listener.local_addr()?.port();
-    let attach = tokio::spawn(crate::winusbip::attach(usbip.clone(), lport, att.busid.clone()));
-    let (local, _) = tokio::time::timeout(Duration::from_secs(15), listener.accept()).await.map_err(|_| anyhow::anyhow!("usbip.exe never connected"))??;
+    let mut attach = tokio::spawn(crate::winusbip::attach(usbip.clone(), lport, att.busid.clone()));
+    // usbip.exe connects to the relay within moments. If it ends first, what it said is the reason (a missing runtime, a driver that is not
+    // there, a file it could not open): say that, not that it "never connected".
+    let (local, _) = tokio::select! {
+        r = tokio::time::timeout(Duration::from_secs(15), listener.accept()) => r.map_err(|_| anyhow::anyhow!("usbip.exe ({}) was started but did not connect within 15 s (is something, such as antivirus, holding it up?)", usbip.display()))??,
+        r = &mut attach => return Err(match r {
+            Ok(Err(e)) => e,
+            Ok(Ok(port)) => anyhow::anyhow!("usbip.exe reported port {port} without connecting to the relay"),
+            Err(e) => anyhow::anyhow!("usbip.exe could not be run: {e}"),
+        }),
+    };
     local.set_nodelay(true)?;
     let (mut lr, mut lw) = local.into_split();
     let (mut rr, mut rw) = tokio::io::split(remote);
@@ -484,7 +493,7 @@ async fn once(att: &Arc<Attachment>, cancel: &mut watch::Receiver<bool>) -> Resu
     };
     let mut relay = Box::pin(relay);
     let port = tokio::select! {
-        r = attach => r??,
+        r = &mut attach => r??,
         e = &mut relay => return Ok(e.0),
         _ = cancel.changed() => {
             drop(relay);
@@ -536,7 +545,9 @@ pub fn can_import() -> Result<(), String> {
     }
     #[cfg(windows)]
     {
-        if crate::windrv::usbip_exe_or_extract().or_else(crate::winusbip::find).is_none() {
+        // Not `usbip_exe_or_extract` here: this runs on every status request, and preparing the tools (permissions, files) is for the moment of an attach.
+        // They are prepared then; only when there is nothing yet is it done now.
+        if crate::windrv::usbip_exe().or_else(crate::winusbip::find).or_else(crate::windrv::usbip_exe_or_extract).is_none() {
             return Err("the Windows virtual USB host controller tools are missing: run `periwire driver install` as Administrator".into());
         }
         return match crate::windrv::device() {

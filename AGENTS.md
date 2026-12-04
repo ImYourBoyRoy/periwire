@@ -20,6 +20,7 @@ The MCP server talks to the local daemon (`periwire daemon`, or `sudo periwire s
 **Rules that matter:**
 - Never set `confirmed_by_user` (trust a computer, install the Windows driver, reset identity) unless the user has just
   confirmed it. For trust, they must compare the fingerprint with `periwire id` on the other computer.
+- To update PeriWire, see the README's *Updating* section: the user runs `periwire self-update` (or the app's *Install* button, the new package…) and then restarts the daemon; never swap program files by hand under a running daemon. `periwire_update_check` only reports; `periwire_doctor` flags a daemon older than the installed program.
 - Eject with the default (safe) mode; use `force` only when the user accepts losing unsaved data.
 - The tools move connections only; they cannot read, write or format a device.
 - On Linux, attaching needs root (`sudo periwire daemon`); on macOS it needs Apple's host-controller entitlement or SIP relaxed

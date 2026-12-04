@@ -142,7 +142,7 @@ Makes `periwire` work in every shell, and undoes it exactly. Nothing but a packa
 Updates this copy of PeriWire to the latest release (after enchi's `self-update`). It downloads the release archive for this system
 (`periwire-<version>-<os>-<arch>.tar.gz`, or `.zip` on Windows; the AppImage for an AppImage), checks it against the release's `<file>.sha256` (older releases: `SHA256SUMS.txt`) and refuses
 to install anything that does not match, then replaces `periwire` and `periwire-gui` beside this program (on Windows the old files are moved aside and deleted at the next run; if a replacement fails the
-earlier ones are put back). Restart the daemon and the app afterwards.
+earlier ones are put back). **Restart the daemon and the app afterwards** (`periwire stop`, then start them again): a running daemon keeps the old program until you do, and `periwire status` / `periwire doctor` say so when the daemon is older than the program you ran.
 - A **package** (the `.deb`) or the **macOS app bundle** is not changed here: it prints how to update (package manager, or the new `.dmg`).
 - `--to VERSION` installs that version instead (also to go back); `--force` reinstalls the current one.
 - The checksum comes from the same release over HTTPS, so it catches a damaged or swapped download but is not a signature: `gh attestation verify <file> --repo ImYourBoyRoy/periwire` is the stronger check.

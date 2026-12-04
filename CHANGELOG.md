@@ -3,6 +3,19 @@
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) (anything before 1.0 may change between releases).
 
+## [0.1.7] — 2026-12-04
+
+Windows: the importer's tool folder and the real reason an attach fails; updating.
+
+### Fixed
+- **Windows: attaching could fail with "usbip.exe never connected", and a leftover `usbip.exe.part` could not be removed ("Access denied").** Every status request (the desktop app asks every couple of seconds) re-ran the folder lock-down and rewrote the tools. The lock-down gave each file an entry that does not apply to a file, so
+  the files ended up with an empty ACL that not even Administrators could read; the next check then found them "different" and rewrote them all, again and again, racing the attach that was trying to start `usbip.exe`. The folder now gets one restrictive ACL with inheritable entries (the files inherit it and stay readable), it is locked down once per daemon run,
+  files that already match are never touched, a leftover `.part` file is replaced, and preparing the tools is one-at-a-time. A regression test locks a folder down and reads and replaces its files (it runs on the Windows CI runner). Checked on a Windows guest: the tool files stay unchanged, and an attach completes in about 3 seconds.
+- **The attach error names the cause.** If `usbip.exe` ends before it connects, its own message is shown (it used to be hidden behind a 15-second timeout that said it "never connected"); the timeout itself now says what was started.
+
+### Added
+- **`periwire status` and `periwire doctor` (and the MCP `periwire_doctor`) warn when the daemon is older than the program you are running** (after an update the old daemon keeps running until restarted), with the fix. A new *Updating* section in the README says how to update each kind of install, and to restart the daemon afterwards.
+
 ## [0.1.6] — 2026-11-27
 
 Webcams and live audio, and a way to tell whether your link is good enough for them.

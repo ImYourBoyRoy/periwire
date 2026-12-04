@@ -185,7 +185,8 @@ async fn call_tool(name: &str, a: &Value) -> Result<Value, (String, String)> {
             }
         }
         "periwire_doctor" => {
-            let all = b.call("doctor", json!({})).await.map_err(e2)?;
+            let mut all = b.call("doctor", json!({})).await.map_err(e2)?;
+            cli::add_version_check(&mut b, &mut all).await;
             let checks = all.as_array().cloned().unwrap_or_default();
             let bad = |c: &Value| matches!(c["status"].as_str(), Some("warn") | Some("fail"));
             let n_bad = checks.iter().filter(|c| bad(c)).count();

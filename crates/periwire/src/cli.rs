@@ -60,6 +60,9 @@ pub async fn status(b: &mut Backend, json_out: bool) -> Result<i32> {
     println!("{} {}  {} {} {}  host {}", bold("periwire"), s(&st, "version"), dim("·"), s(&st, "os"), s(&st, "arch"), s(&st, "hostname"));
     if daemon {
         println!("daemon    {} up {}  pid {}{}", green("running"), dur(n(&st, "uptime")), n(&st, "pid"), if st["root"].as_bool() == Some(true) { "  (root)" } else { "" });
+        if let Some(w) = crate::doctor::version_check(s(&st, "version"), crate::daemon::VERSION) {
+            println!("{} {}  {}", yellow("!"), w["detail"].as_str().unwrap_or(""), dim("(restart it: periwire stop, then start it again)"));
+        }
     } else {
         println!("daemon    {}  {}", yellow("not running"), dim("(start it: periwire daemon)"));
     }
@@ -263,8 +266,17 @@ fn print_link_report(v: &Value) {
     }
 }
 
+/// Add the "daemon is older than this program" check, which only the asking side can make (the daemon does not know what was installed after it started).
+pub async fn add_version_check(b: &mut Backend, checks: &mut Value) {
+    let daemon = b.call("ping", json!({})).await.ok().and_then(|p| p["version"].as_str().map(String::from)).unwrap_or_default();
+    if let (Some(c), Some(list)) = (crate::doctor::version_check(&daemon, crate::daemon::VERSION), checks.as_array_mut()) {
+        list.push(c);
+    }
+}
+
 pub async fn doctor(b: &mut Backend, json_out: bool) -> Result<i32> {
-    let v = call(b, "doctor", json!({})).await?;
+    let mut v = call(b, "doctor", json!({})).await?;
+    add_version_check(b, &mut v).await;
     let checks = v.as_array().cloned().unwrap_or_default();
     let fails = checks.iter().filter(|c| s(c, "status") == "fail").count();
     if json_out {

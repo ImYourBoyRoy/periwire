@@ -7,6 +7,27 @@ fn check(id: &str, title: &str, status: &str, detail: impl Into<String>, fix: Op
     json!({"id": id, "title": title, "status": status, "detail": detail.into(), "fix": fix})
 }
 
+/// A check for when the daemon that answered is not the version of the program asking (`daemon` is the version it reports). After an update the
+/// files on disk are new but a daemon that was already running keeps the old program until it is restarted: it will not have the new features
+/// and may not understand what the new program asks of it. `None` when they agree.
+pub fn version_check(daemon: &str, this: &str) -> Option<Value> {
+    if daemon == this || daemon.is_empty() {
+        return None;
+    }
+    let older = daemon != this && parse_version(daemon) < parse_version(this);
+    Some(check(
+        "daemon-version",
+        "Daemon version",
+        "warn",
+        format!("the daemon is running {daemon}, but this program is {this}{}", if older { " (the daemon was started before an update)" } else { "" }),
+        Some("restart the daemon so it runs the installed program: `periwire stop`, then start it again (or restart the service: `periwire service install` re-installs and restarts it)"),
+    ))
+}
+
+fn parse_version(v: &str) -> Vec<u64> {
+    v.trim_start_matches('v').split(['.', '-']).map(|p| p.parse().unwrap_or(0)).collect()
+}
+
 pub fn run(d: &Daemon) -> Vec<Value> {
     let mut c = vec![];
     c.push(check("identity", "Identity", "ok", format!("fingerprint {}", d.fingerprint()), None));
@@ -321,5 +342,22 @@ mod tests {
         assert_eq!(find_on_path("periwire", &path), Some(b.join("periwire")));
         assert_eq!(find_on_path("nothing", &path), None);
         let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod version_tests {
+    use super::*;
+
+    #[test]
+    fn a_daemon_from_before_an_update_is_flagged_and_a_matching_one_is_not() {
+        assert!(version_check("0.1.6", "0.1.6").is_none());
+        assert!(version_check("", "0.1.6").is_none(), "an unknown version says nothing");
+        let c = version_check("0.1.5", "0.1.6").unwrap();
+        assert_eq!(c["status"], "warn");
+        assert!(c["detail"].as_str().unwrap().contains("started before an update"));
+        assert!(c["fix"].as_str().unwrap().contains("periwire stop"));
+        let newer = version_check("0.1.10", "0.1.9").unwrap();
+        assert!(!newer["detail"].as_str().unwrap().contains("before an update"), "numbers, not text: 0.1.10 is newer than 0.1.9");
     }
 }
