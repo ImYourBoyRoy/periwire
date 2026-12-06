@@ -343,5 +343,8 @@ pub async fn run(opts: crate::RunOpts) -> Result<()> {
     tokio::task::spawn_blocking(export::hostprep::restore_all).await.ok();
     api.cleanup();
     crate::logln!("stopped");
+    if crate::launch::restart_requested() {
+        crate::launch::finish_restart();
+    }
     Ok(())
 }

@@ -26,7 +26,7 @@ is closed and the app can be restarted any time.
   trust" flow.
 
   <img src="img/trust-dark.webp" alt="Trust page" width="760">
-- **Health** — the `doctor` checks with fixes. **Activity** — the live daemon log.
+- **Health** — the `doctor` checks with fixes, and **Fix automatically** when some can be fixed by a program (`periwire doctor fix`: it asks the system for your password once, through the desktop's own dialog; trusting computers stays your decision). **Activity** — the live daemon log.
 
   <img src="img/health-light.webp" alt="Health page" width="370"> <img src="img/activity-dark.webp" alt="Activity page" width="370">
 - **Tray** — icon turns green while anything is connected and amber when the daemon is down; the menu lists imported
@@ -39,8 +39,8 @@ is closed and the app can be restarted any time.
     with administrator rights through the system's own prompt (polkit, the macOS password dialog, UAC), which it needs to import devices on Linux and macOS. *Install service* / *Remove service* put the daemon in the background (systemd, launchd, a scheduled task) so it runs when the app is closed
     and at boot; it asks the system for your password, only you can control it, and the page shows whether it is installed and running. The app writes the daemon's output to `daemon.log` in the config folder.
   - *Updates:* *Check for updates* asks GitHub (one request, nothing else is sent) and a switch turns the automatic check (every few hours) off. When a newer release exists the sidebar line, the page's badge and a banner say so;
-    **Install** runs `periwire self-update`, which checks the download's SHA-256 before it replaces anything, then the app **restarts into the new version** (and so does a daemon this app started; a daemon started another way keeps
-    running until you restart it, and the page says so when the versions differ). A copy installed from a package (`.deb`) or the macOS disk image is not changed by the app: the page says how to update it and opens the download page.
+    **Install** runs `periwire self-update`, which checks the download's SHA-256 before it replaces anything, then the app **restarts into the new version** (and so does a daemon this app started; a daemon started another way is restarted by `self-update` itself).
+    When the daemon's version still differs from the app's, the page says so and offers **Restart daemon** (`periwire restart`). A copy installed from a package (`.deb`) or the macOS disk image is not changed by the app: the page says how to update it and opens the download page.
   - *Terminal command:* whether `periwire` is on your PATH, with *Set up* / *Undo* (`periwire self-install` / `self-uninstall`: PATH and shell profiles).
 - Keyboard: `1`–`7` switch pages, `Esc` closes dialogs. Follows the OS light/dark setting; respects reduced motion.
 

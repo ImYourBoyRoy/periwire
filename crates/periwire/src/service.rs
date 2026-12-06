@@ -118,6 +118,49 @@ pub(crate) fn service_uninstall() -> Result<i32> {
     Ok(0)
 }
 
+/// Is the system service installed (systemd unit, launchd plist, scheduled task)?
+pub(crate) fn installed() -> bool {
+    if cfg!(windows) {
+        ok("schtasks", &["/Query", "/TN", "PeriWire"])
+    } else if cfg!(target_os = "macos") {
+        std::path::Path::new(LAUNCHD_PLIST).exists()
+    } else {
+        std::path::Path::new(UNIT).exists()
+    }
+}
+
+/// Does the service manager run the daemon with this pid? (Then restarting it is the manager's job: it brings the daemon back itself.)
+pub(crate) fn runs_pid(pid: u64) -> bool {
+    if cfg!(target_os = "linux") {
+        let out = std::process::Command::new("systemctl").args(["show", "-p", "MainPID", "--value", "periwire.service"]).output();
+        return out.map(|o| String::from_utf8_lossy(&o.stdout).trim() == pid.to_string()).unwrap_or(false);
+    }
+    false
+}
+
+/// Start the installed service (needs administrator rights on Linux and macOS).
+pub(crate) fn start() -> Result<()> {
+    if cfg!(windows) {
+        sh("schtasks", &["/Run", "/TN", "PeriWire"])
+    } else if cfg!(target_os = "macos") {
+        sh("launchctl", &["kickstart", &format!("system/{LAUNCHD_LABEL}")])
+    } else {
+        sh("systemctl", &["start", "periwire.service"])
+    }
+}
+
+/// Restart the installed service, so it runs the program that is installed now.
+pub(crate) fn restart() -> Result<()> {
+    if cfg!(windows) {
+        let _ = sh("schtasks", &["/End", "/TN", "PeriWire"]);
+        sh("schtasks", &["/Run", "/TN", "PeriWire"])
+    } else if cfg!(target_os = "macos") {
+        sh("launchctl", &["kickstart", "-k", &format!("system/{LAUNCHD_LABEL}")])
+    } else {
+        sh("systemctl", &["restart", "periwire.service"])
+    }
+}
+
 /// `periwire service status`: installed, enabled at boot or login, running now. No rights needed.
 pub(crate) fn service_status(json_out: bool) -> Result<i32> {
     let (kind, installed, enabled, active) = if cfg!(windows) {

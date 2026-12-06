@@ -138,11 +138,11 @@ Makes `periwire` work in every shell, and undoes it exactly. Nothing but a packa
   `~/.local/bin/periwire` is never replaced. What was done is recorded in `install-receipt.json` in the config folder; `self-uninstall` removes exactly that (the program,
   your identity, trust list and settings stay). The desktop app's *About* dialog has a button for it, and the app itself only links the command on Linux (no profile edits).
 
-### `periwire self-update [-y] [--dry-run] [--to VERSION] [--force]`
+### `periwire self-update [-y] [--dry-run] [--to VERSION] [--force] [--no-restart]`
 Updates this copy of PeriWire to the latest release (after enchi's `self-update`). It downloads the release archive for this system
 (`periwire-<version>-<os>-<arch>.tar.gz`, or `.zip` on Windows; the AppImage for an AppImage), checks it against the release's `<file>.sha256` (older releases: `SHA256SUMS.txt`) and refuses
 to install anything that does not match, then replaces `periwire` and `periwire-gui` beside this program (on Windows the old files are moved aside and deleted at the next run; if a replacement fails the
-earlier ones are put back). **Restart the daemon and the app afterwards** (`periwire stop`, then start them again): a running daemon keeps the old program until you do, and `periwire status` / `periwire doctor` say so when the daemon is older than the program you ran.
+earlier ones are put back). **A running daemon is restarted for you** (as `periwire restart` does: a root daemon keeps its rights, a service is restarted through its service manager; an older daemon without that ability is stopped and started again, asking for administrator rights once), because a daemon keeps the old program in memory until it is restarted. `--no-restart` leaves it running (the app uses this for a daemon it restarts itself). Restart the app afterwards. `periwire status` / `periwire doctor` say so when the daemon is older than the program you ran.
 - A **package** (the `.deb`) or the **macOS app bundle** is not changed here: it prints how to update (package manager, or the new `.dmg`).
 - `--to VERSION` installs that version instead (also to go back); `--force` reinstalls the current one.
 - The checksum comes from the same release over HTTPS, so it catches a damaged or swapped download but is not a signature: `gh attestation verify <file> --repo ImYourBoyRoy/periwire` is the stronger check.
@@ -158,8 +158,17 @@ result; `"update_check": false` in `config.json` (or the switch in the app's Abo
 `logs` prints the last N daemon log lines (`-f` follows). `watch` streams events (use `--json` for one JSON object per
 line).
 
+### `periwire start [--user] [--wait SECONDS]`
+Start the daemon in the background and wait until it answers (nothing happens if it already runs). On **Linux** the daemon runs as root, because importing needs it: `start` asks for administrator rights itself, once, through `sudo` (password-less, or asking on your terminal) or, with no terminal, the desktop's password dialog (`pkexec`); the daemon still belongs to you (`--socket-user`), so no `sudo` is needed afterwards. If the system service is installed, `start` starts that. `--user` starts it without rights (devices can be shared if udev lets you open them; importing then does not work). On macOS and Windows it starts as you; its log is `daemon.log` in the PeriWire home folder.
+
+### `periwire restart [--user] [--wait SECONDS]`
+Stop the daemon gracefully (imports are ejected, shared devices come back) and start it again as the program that is installed now, with the **rights it had**: it starts its successor itself, or, as a service, exits so that systemd or launchd starts it. A daemon that is not running is started. A daemon older than 0.1.8 cannot do that itself: it is stopped and started again for you (as root, through the same one prompt). Use it after any update that was not `self-update`.
+
+### `periwire doctor fix [--yes] [--dry-run]` (also `doctor --fix`)
+Does what the checks of `periwire doctor` say, instead of printing it. It prints what it will do, asks once (`--yes` skips the question; `--dry-run` only prints the plan; `--json` for machines), runs everything that needs administrator rights in **one** elevated run (one password prompt), and checks again. It can: load the kernel's `vhci-hcd` module now and at every boot (`/etc/modules-load.d/periwire.conf`; on Ubuntu it installs `linux-modules-extra-<kernel>` first when the module is missing), start the daemon as root or restart one that runs without rights, restart a daemon that is older than the program, unmask and start `usbmuxd` for an iPhone or iPad, set up the `periwire` command in your shells (`self-install`), and on Windows install the driver. It never trusts a computer, never stops other software (VirtualHere...) and never changes a port: those stay under **Only you can do these**. Exit code 4 when something is still wrong afterwards.
+
 ### `periwire stop`
-Ask the daemon to stop gracefully.
+Ask the daemon to stop gracefully (`periwire start` brings it back; a service is started again by its service manager only if it stopped abnormally).
 
 ### `periwire mcp`
 Run the [MCP server](MCP.md) on stdio.

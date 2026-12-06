@@ -247,6 +247,19 @@ pub async fn terminal_setup(undo: bool) -> Result<String, Value> {
     run_cli(if undo { vec!["self-uninstall", "--yes"] } else { vec!["self-install", "--yes"] }).await
 }
 
+/// The Health page's "Fix automatically": the command line's `doctor fix`. It asks for administrator rights itself (the desktop's password dialog,
+/// since there is no terminal here) and changes nothing else. Its answer is what it printed; when something is still wrong it says so as an error.
+#[tauri::command]
+pub async fn fix_problems() -> Result<String, Value> {
+    run_cli(vec!["doctor", "fix", "--yes"]).await
+}
+
+/// The About page's "Restart daemon": the command line's `restart` (the daemon comes back running the installed program, with the rights it had).
+#[tauri::command]
+pub async fn restart_daemon() -> Result<String, Value> {
+    run_cli(vec!["restart"]).await
+}
+
 /// How this copy can be updated (`periwire self-update --status`): `{kind, supported, reason?, replaces}`.
 #[tauri::command]
 pub async fn update_support() -> Result<String, Value> {
@@ -279,7 +292,7 @@ fn relaunch(gui: &std::path::Path, start_daemon: bool) {
 }
 
 /// The window's "Install update": the command line's `self-update` (which checks the download's SHA-256 before it replaces anything), then the app
-/// starts again from the new files, and so does the daemon if this app had started it. A daemon started elsewhere keeps running until its owner restarts it.
+/// starts again from the new files, and so does the daemon if this app had started it. A daemon started elsewhere (a terminal, a service) is restarted by `self-update` itself.
 #[tauri::command]
 pub async fn self_update(app: AppHandle) -> Result<String, Value> {
     self_update_with(app, vec![]).await
@@ -290,6 +303,9 @@ pub(crate) async fn self_update_with(app: AppHandle, extra: Vec<&'static str>) -
     let gui = std::env::var_os("APPIMAGE").map(std::path::PathBuf::from).or_else(|| std::env::current_exe().ok());
     let owned = OWNER.lock().unwrap().has_daemon();
     let mut args = vec!["self-update", "--yes"];
+    if owned {
+        args.push("--no-restart"); // the app restarts the daemon it owns itself, below
+    }
     args.extend(extra);
     let text = run_cli(args).await?;
     if owned {

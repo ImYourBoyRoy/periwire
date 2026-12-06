@@ -3,6 +3,24 @@
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) (anything before 1.0 may change between releases).
 
+## [0.1.8] — 2026-12-06
+
+Less to do by hand: start, restart, fix, and updates that restart the daemon by themselves.
+
+### Fixed
+- **Settings showed the daemon's version as the app's.** After an update the window said "Version 0.1.6" and offered "Install 0.1.7" while the app itself already was 0.1.7: the daemon (still the old one) answered the update check with its own version and the heading used it. The heading and the update check now use the app's version; the daemon's is shown beside it.
+- **The app restarts an out-of-date daemon by itself** (once per pair of versions, and only while nothing is shared with anyone or imported, since a restart interrupts both); otherwise the banner offers **Restart daemon**.
+
+### Added
+- **`periwire start`** starts the daemon in the background (nothing happens if it runs). On Linux it runs as root, which importing needs, and asks for the rights itself, once: through `sudo` (password-less, or asking in your terminal) or, with no terminal, the desktop's password dialog. If the system service is installed it starts that. `--user` starts it without rights.
+- **`periwire restart`** (control API method `restart`, MCP `periwire_start` with `restart`, the app's *Restart daemon* button) restarts the daemon as the installed program with the rights it had: the daemon starts its successor itself, or as a service exits so that systemd or launchd does. A daemon older than this release is stopped and started again for you.
+- **`periwire doctor fix`** (`--fix`, `--dry-run`, `--yes`; MCP `periwire_doctor_fix`; the Health page's *Fix automatically*) does what the checks say: loads the `vhci-hcd` module now and at every boot (installing the Ubuntu extra-modules package if the module is missing), starts the daemon as root or restarts one that runs without rights, restarts an out-of-date daemon, starts usbmuxd, sets up the `periwire` command, installs the Windows driver. All the steps that need administrator rights run in one elevated run. Trusting a computer, other software holding devices and ports stay with you, listed under "Only you can do these". The doctor's checks carry `auto: true` when this can fix them.
+- MCP: `periwire_start` and `periwire_doctor_fix` (24 tools).
+
+### Changed
+- **`periwire self-update` restarts a running daemon** so it runs the new program (`--no-restart` keeps the old one running; the app restarts the daemon it owns itself). Checked on Linux and macOS with the real 0.1.7 release archive: the daemon came back as a new process running the replaced file.
+- Hints and docs say `periwire start` / `periwire restart` / `periwire doctor fix` where they said `periwire daemon` or "stop it and start it again".
+
 ## [0.1.7] — 2026-12-04
 
 Windows: the importer's tool folder and the real reason an attach fails; updating.

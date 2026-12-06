@@ -42,9 +42,13 @@ impl std::fmt::Display for ConnectError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ConnectError::NotRunning(p) => {
-                write!(f, "the periwire daemon is not running (looked for {}). Start it with `periwire daemon`.", p.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", "))
+                write!(f, "the periwire daemon is not running (looked for {}). Start it with `periwire start`.", p.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", "))
             }
-            ConnectError::Denied(p) => write!(f, "permission denied on {}. The daemon runs as another user: run `periwire daemon --socket-group <group>` or use sudo.", p.display()),
+            ConnectError::Denied(p) => write!(
+                f,
+                "permission denied on {}. The daemon runs as another user: restart it with `periwire doctor fix` (it lets you, the person who runs it, use the socket) or use sudo.",
+                p.display()
+            ),
             ConnectError::Io(e) => write!(f, "{e}"),
         }
     }

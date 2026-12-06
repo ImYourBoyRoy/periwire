@@ -127,6 +127,7 @@ const sim = (() => {
         { id: "usb-perms", title: "Permission to claim devices", status: "ok", detail: "running as root", fix: null },
         { id: "import", title: "Importing devices", status: "ok", detail: "vhci_hcd loaded", fix: null },
         ...(winDemo && !st.import.available ? [{ id: "usbip-win2", title: "Windows virtual USB host controller", status: "warn", detail: "not installed: needed to use remote devices on Windows", fix: "run `periwire driver install` as Administrator (the signed driver is carried inside this program)" }] : []),
+        ...(new URLSearchParams(location.search).has("fix") && !fixedDemo ? [{ id: "daemon-version", title: "Daemon version", status: "warn", detail: "the daemon is running 0.1.7, but this program is 0.1.8 (the daemon was started before an update)", fix: "`periwire restart` (or `periwire doctor fix`) restarts the daemon so it runs the installed program", auto: true }] : []),
         { id: "export", title: "Exporter", status: "ok", detail: `listening on ${st.export.listen}`, fix: null },
         { id: "trust", title: "Trusted peers", status: "ok", detail: `${st.trusted.length} trusted`, fix: null },
         { id: "share:2-4", title: "Shared device 2-4", status: "warn", detail: "mounted locally (/run/media/demo/KINGSTON); peers can't take it until it's unmounted", fix: "unmount it (or eject it) first" },
@@ -150,6 +151,12 @@ const sim = (() => {
 
 // ---------------------------------------------------------------- public API
 export const call = demo ? (m, p) => sim.call(m, p) : realCall;
+let fixedDemo = false;
+/** The Health page's "Fix automatically" (the command line's `doctor fix`; asks for administrator rights through the desktop's own dialog). */
+export async function fixProblems() {
+  if (demo) { await new Promise((r) => setTimeout(r, 1400)); fixedDemo = true; return "(demo) nothing was changed"; }
+  try { return await T.core.invoke("fix_problems"); } catch (e) { throw typeof e === "string" ? { message: e } : e; }
+}
 export async function startDaemon(privileged) {
   if (demo) return;
   try { await T.core.invoke("start_daemon", { privileged }); } catch (e) { throw typeof e === "string" ? { message: e } : e; }

@@ -31,6 +31,8 @@ Annotations tell clients which are read-only (no confirmation needed) and which 
 |---|---|---|---|
 | `periwire_status` `{detail?}` | Daemon, shares, sessions, imports, remembered connections, trust, local devices (compact; `detail` = raw) | yes | |
 | `periwire_doctor` `{verbose?}` | Problems with fixes (`verbose` adds passing checks) | yes | |
+| `periwire_start` `{restart?, user?}` | Start the daemon when it is not running (root on Linux, through the desktop's password dialog or a password-less sudo); `restart` restarts a running one so it runs the installed program, keeping its rights | | |
+| `periwire_doctor_fix` `{confirmed_by_user?}` | Fix what `periwire_doctor` reports where a program can: kernel module (and at boot), daemon as root, out-of-date daemon, the `periwire` command, the Windows driver. Without `confirmed_by_user` it only returns the plan (nothing changes): show it, and call again with `confirmed_by_user=true` after the user agrees. Trust, other software and ports stay under `manual` | | yes |
 | `periwire_list_devices` `{detail?}` | Local USB devices, who uses them, local mounts (compact; `detail` = raw with keys) | yes | |
 | `periwire_list_remote` `{addr}` | What another computer shares with us | yes | |
 | `periwire_share` `{spec, read_only?}` | Share a local device; `read_only` write-protects USB storage for every importer | | |

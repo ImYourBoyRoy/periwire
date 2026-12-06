@@ -144,8 +144,21 @@ pub(crate) enum Cmd {
     /// Identity management.
     #[command(subcommand)]
     Identity(IdentityCmd),
-    /// Check that everything needed works, and say how to fix what doesn't.
-    Doctor,
+    /// Check that everything needed works, and say how to fix what doesn't. `periwire doctor fix` (or --fix) does the fixing: it asks for administrator rights once.
+    Doctor {
+        /// `fix`: do what the checks say instead of only printing it.
+        #[arg(value_parser = ["fix"])]
+        action: Option<String>,
+        /// Fix what can be fixed: load the kernel module, start the daemon as root, set up the command, ... (same as `doctor fix`).
+        #[arg(long)]
+        fix: bool,
+        /// Do not ask before fixing.
+        #[arg(short, long)]
+        yes: bool,
+        /// With fix: only list what would be done.
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Make `periwire` work in every shell: a link in ~/.local/bin and a block in your shell profiles (Linux, macOS), or your user PATH (Windows). Reversible.
     SelfInstall {
         /// Do not ask first.
@@ -184,6 +197,9 @@ pub(crate) enum Cmd {
         /// Only say how this copy can be updated (a folder install, an AppImage, or a package that updates its own way); no network.
         #[arg(long)]
         status: bool,
+        /// Do not restart the daemon afterwards (by default a running daemon is restarted so it runs the new program).
+        #[arg(long)]
+        no_restart: bool,
     },
     /// Check whether a newer PeriWire has been released (one request to GitHub; installs nothing).
     Update,
@@ -197,8 +213,34 @@ pub(crate) enum Cmd {
     },
     /// Stream daemon events as they happen.
     Watch,
+    /// Start the daemon in the background (as root on Linux, which importing needs: it asks for the password itself).
+    Start {
+        /// Do not ask for administrator rights (Linux: devices can still be shared if udev lets this user open them; importing needs root).
+        #[arg(long)]
+        user: bool,
+        /// Seconds to wait for the daemon to answer.
+        #[arg(long, default_value_t = 20, value_name = "SECONDS")]
+        wait: u64,
+    },
+    /// Restart the daemon so it runs the installed program (after an update), with the rights it had. Starts it when it is not running.
+    Restart {
+        /// If it has to be started: without administrator rights.
+        #[arg(long)]
+        user: bool,
+        /// Seconds to wait for the daemon to come back.
+        #[arg(long, default_value_t = 30, value_name = "SECONDS")]
+        wait: u64,
+    },
     /// Ask the running daemon to stop (imports are ejected, shared devices go back to the host).
     Stop,
+    #[command(hide = true)]
+    Elevated {
+        #[arg(long)]
+        for_user: Option<String>,
+        #[arg(long)]
+        stop_socket: Option<String>,
+        steps: Vec<String>,
+    },
     /// Run the MCP server on stdio so an AI assistant can control periwire.
     Mcp,
     /// List the control API methods, or call one: `periwire api status`, `periwire api driver.status`, `periwire api label '{"key":"..","label":".."}'`.

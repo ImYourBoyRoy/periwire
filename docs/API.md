@@ -64,6 +64,7 @@ Try it: `printf '{"id":1,"method":"ping"}\n' | socat - UNIX-CONNECT:/run/periwir
 | `logs` | `{lines?}` | `[string]` |
 | `subscribe` | – | `{subscribed:true}`, then events on this connection |
 | `shutdown` | – | `{stopping:true}` |
+| `restart` | – | `{restarting:true}`: stops gracefully and starts again as the program that is installed now, with the same rights (the daemon starts its successor itself; a service exits with status 75 so that systemd or launchd starts it). The connection closes; wait for `ping` to answer with a new `status.pid`. Added in 0.1.8: an older daemon answers `not_found` |
 
 ### `status` result
 

@@ -127,6 +127,8 @@ fn main() {
             daemon::app_version,
             daemon::open_url,
             daemon::terminal_setup,
+            daemon::fix_problems,
+            daemon::restart_daemon,
             daemon::self_update,
             daemon::update_support,
             daemon::cli_on_path,

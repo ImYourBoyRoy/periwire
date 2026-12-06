@@ -15,6 +15,7 @@ mod guard;
 mod hci;
 mod identity;
 mod import;
+mod launch;
 mod linktest;
 #[cfg(target_os = "macos")]
 mod mac;
@@ -123,7 +124,7 @@ async fn run(cli: Cli) -> Result<i32> {
                 cli::simple(&mut b, j, "share.add", json!({"spec": sp, "read_only": read_only}), |_| format!("sharing {sp}{}", if read_only { "  (read-only for everyone)" } else { "" })).await?;
             }
             if !b.has_daemon() && !j {
-                eprintln!("{}", ui::yellow("the daemon is not running: this takes effect when it starts (`periwire daemon`)"));
+                eprintln!("{}", ui::yellow("the daemon is not running: this takes effect when it starts (`periwire start`)"));
             }
             Ok(0)
         }
@@ -232,11 +233,27 @@ async fn run(cli: Cli) -> Result<i32> {
             .await
         }
         Cmd::Id => cli::simple(&mut open(false).await?, j, "identity", json!({}), |v| v["fingerprint"].as_str().unwrap_or("").into()).await,
-        Cmd::Doctor => cli::doctor(&mut open(false).await?, j).await,
+        Cmd::Doctor { action, fix, yes, dry_run } => {
+            if action.is_some() || fix {
+                launch::fix::doctor_fix(yes, dry_run, j).await
+            } else {
+                cli::doctor(&mut open(false).await?, j).await
+            }
+        }
+        Cmd::Start { user, wait } => launch::start(launch::StartOpts { user, wait }, j).await,
+        Cmd::Restart { user, wait } => launch::restart(launch::StartOpts { user, wait }, j).await,
+        Cmd::Elevated { for_user, stop_socket, steps } => {
+            // Runs only the steps it knows by name; started by `launch` through sudo, pkexec or osascript.
+            let steps: Vec<launch::Step> = steps.iter().map(|s| launch::Step::parse(s).ok_or_else(|| anyhow::anyhow!("unknown step `{s}`"))).collect::<Result<_>>()?;
+            for line in launch::perform(&steps, for_user.as_deref(), stop_socket.as_deref().map(std::path::Path::new)).await? {
+                println!("{line}");
+            }
+            Ok(0)
+        }
         Cmd::SelfInstall { yes, dry_run, no_shell, quiet } => selfinstall::self_install(yes, dry_run, no_shell, quiet, j),
         Cmd::SelfUninstall { yes } => selfinstall::self_uninstall(yes, j),
         Cmd::SelfUpdate { status: true, .. } => selfupdate::print_status(j),
-        Cmd::SelfUpdate { yes, dry_run, to, force, .. } => tokio::task::spawn_blocking(move || selfupdate::self_update(yes, dry_run, to, force, j)).await?,
+        Cmd::SelfUpdate { yes, dry_run, to, force, no_restart, .. } => selfupdate::self_update(yes, dry_run, to, force, no_restart, j).await,
         Cmd::Update => cli::update(j).await,
         Cmd::Logs { lines, follow } => cli::logs(lines, follow).await,
         Cmd::Watch => cli::watch(j).await,

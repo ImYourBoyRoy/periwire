@@ -9,16 +9,19 @@ Below, computer **A** has the device and computer **B** wants to use it.
 
 ## 0. One-time install
 
-Put the `periwire` binary on both computers (see the README). Linux, computer that will *use* devices: `sudo modprobe vhci-hcd` must work (on Ubuntu the module can live in
-`linux-modules-extra-$(uname -r)`).
+Put the `periwire` binary on both computers (see the README). Linux, computer that will *use* devices: the kernel module `vhci-hcd` must exist (on Ubuntu it can live in
+`linux-modules-extra-$(uname -r)`); `periwire doctor fix` checks that, loads it and makes it load at boot, so there is nothing to do by hand.
 
 ## 1. Start the daemon
 
 | Computer | Command | Why |
 |---|---|---|
-| A (shares) | `periwire daemon` | Needs permission to open the USB device: run as root, or give your user a udev rule. |
-| B (uses), Linux | `sudo periwire daemon` | Attaching devices writes to the kernel's `vhci_hcd`, which needs root. |
-| B (uses), macOS | `periwire daemon` | Needs the Apple USB host-controller entitlement; see [MACOS](MACOS.md). |
+| A (shares), Linux | `periwire start` | Needs permission to open the USB device: it runs as root (it asks for your password itself); or `periwire start --user` with a udev rule. |
+| B (uses), Linux | `periwire start` | Attaching devices writes to the kernel's `vhci_hcd`, which needs root: `start` does that for you. |
+| B (uses), macOS | `periwire start` | Needs the Apple USB host-controller entitlement; see [MACOS](MACOS.md). |
+| Windows | `periwire start` | Import needs the driver and administrator rights: `periwire doctor fix` installs the driver. |
+
+`periwire daemon` still runs it in the foreground (for a terminal, a service file or debugging). If something is wrong, `periwire doctor fix` fixes what a program can fix and lists the rest.
 
 To keep it running across reboots: the desktop app's *Settings > Daemon > Install service*, or `sudo periwire service install` (Linux, macOS, Windows). Only you (`--for-user`, by default whoever ran sudo or pkexec) may control the service; no group or re-login is needed.
 `periwire status` tells you whether the CLI can reach it.

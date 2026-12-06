@@ -33,13 +33,13 @@ Install the `periwire` binary on both (see [Install](#install)). Below, **A** ha
 
 ```bash
 # on A — start the daemon, find the device, share it
-periwire daemon &                    # or: sudo periwire service install
+periwire start                       # background daemon (asks for the password once on Linux); or: sudo periwire service install
 periwire devices                     # note the device's busid, e.g. 2-2
 periwire share 2-2
 periwire id                          # A's fingerprint — you'll compare it on B
 
-# on B — start the daemon (as root on Linux: it needs to attach devices) and pair with A
-sudo periwire daemon &
+# on B — start the daemon (on Linux it runs as root to attach devices: `start` asks for the password itself) and pair with A
+periwire start                       # if something is missing, `periwire doctor fix` fixes it (kernel module, root daemon, ...)
 periwire trust host A.local          # shows A's fingerprint; compare with A's `periwire id`, answer y
 periwire id                          # B's fingerprint…
 
@@ -53,7 +53,7 @@ periwire status                      # live overview
 periwire detach 2-2                  # safe eject: unmounts, then hands it back
 ```
 
-Something not working? `periwire doctor` checks everything and tells you how to fix it.
+Something not working? `periwire doctor` checks everything and tells you how to fix it; `periwire doctor fix` does the fixing (one password prompt) and lists what only you can do.
 
 Prefer clicking? Start the desktop app (`periwire-gui`), it does all of the above: switch devices on to share them,
 browse another computer, attach with one click, and see live throughput. Try it risk-free in your browser with the
@@ -115,17 +115,18 @@ Update the way you installed, then **restart the daemon**: a daemon that was alr
 | Installed with | Update with |
 |---|---|
 | the desktop app | **Settings → Check for updates → Install** (the app restarts into the new version, and so does a daemon the app started) |
-| a copy you unpacked, the install script, or the AppImage | `periwire self-update` (checks the download's SHA-256 first; `--dry-run` shows the steps) |
+| a copy you unpacked, the install script, or the AppImage | `periwire self-update` (checks the download's SHA-256 first; `--dry-run` shows the steps) and then **restarts the daemon by itself** |
 | the `.deb` | install the new `.deb` (`sudo apt install ./periwire_X.Y.Z_amd64.deb`) |
 | the macOS `.dmg` | drag the new *PeriWire* over the old one in Applications |
 | Windows installer | run the new `-setup.exe`; or `periwire self-update` for a copy that is not from the installer |
 | an AI assistant | `periwire_update_check` says whether a newer release exists; installing stays your decision (run one of the above) |
 
-After an update: `periwire stop`, then start it again (`periwire daemon`, or restart the service), and confirm with `periwire --version` and `periwire status`
-(or `periwire doctor`): both warn when the daemon is older than the program you are running. Check nothing is shared or attached first (`periwire status`): stopping the daemon returns devices to their computer.
+After `periwire self-update` the daemon has been restarted already (it prints the new version and process); after any other kind of update run **`periwire restart`**
+(a root daemon keeps its rights; a service is restarted by its service manager). Confirm with `periwire --version` and `periwire status` (or `periwire doctor`): both warn when the daemon is older than the program you are running,
+and `periwire doctor fix` restarts it. Check nothing is shared or attached first (`periwire status`): restarting returns devices to their computer for a moment. `--no-restart` leaves the old daemon running.
 
 Do not copy the new program over the old one by hand while the daemon runs: on Windows the running file is locked and a half-replaced copy is worse than none, and on every system the daemon keeps running the old code anyway.
-If you must, `periwire stop` first, replace `periwire` **and** `periwire-gui` together, then start the daemon. Your identity, trusted computers and settings are not touched by any of this.
+If you must, `periwire stop` first, replace `periwire` **and** `periwire-gui` together, then `periwire start`. Your identity, trusted computers and settings are not touched by any of this.
 
 ## What it can do
 
@@ -140,7 +141,8 @@ If you must, `periwire stop` first, replace `periwire` **and** `periwire-gui` to
 | Pairing | fingerprint trust (`trust host`, `trust add`), no CA, no passwords |
 | Connection check | `periwire linktest HOST [busid]` measures delay, jitter and speed and says whether the link is good enough for a camera, a microphone or a drive; attaching a camera or audio device runs a quick one first and warns |
 | Cameras and audio | webcams and USB audio are carried live (isochronous transfers); verified with a webcam on Linux, see [platform notes](docs/PLATFORMS.md#cameras-and-audio-isochronous-devices) |
-| Health & diagnostics | `periwire doctor`, `status`, `logs -f`, `watch` |
+| Health & diagnostics | `periwire doctor` (and `doctor fix`), `status`, `logs -f`, `watch` |
+| Daemon | `periwire start`, `restart`, `stop`; `periwire service install` to keep it running across reboots |
 | Automation | `--json` on every command, exit codes, [MCP server](docs/MCP.md), [control API](docs/API.md) |
 
 ## Documentation

@@ -12,18 +12,18 @@ claude mcp add periwire -- periwire mcp        # Claude Code
 # any MCP client: { "mcpServers": { "periwire": { "command": "periwire", "args": ["mcp"] } } }
 ```
 
-The MCP server talks to the local daemon (`periwire daemon`, or `sudo periwire service install`). Start with these tools:
-`periwire_status` (what is going on), `periwire_doctor` (problems and how to fix them), `periwire_list_devices`,
+The MCP server talks to the local daemon. If it is not running, `periwire_start` starts it (as root on Linux; the system's own prompt asks the user for the password), or `sudo periwire service install` keeps it running. Start with these tools:
+`periwire_status` (what is going on), `periwire_doctor` (problems and how to fix them; `periwire_doctor_fix` does the fixing: show the user its plan first, it needs `confirmed_by_user`), `periwire_list_devices`,
 `periwire_list_remote {addr}`, then `periwire_share` / `periwire_attach` / `periwire_eject` (`periwire_link_test {addr, busid?}` measures the link first). Every CLI command takes
 `--json`; `periwire api` lists the control API methods.
 
 **Rules that matter:**
 - Never set `confirmed_by_user` (trust a computer, install the Windows driver, reset identity) unless the user has just
   confirmed it. For trust, they must compare the fingerprint with `periwire id` on the other computer.
-- To update PeriWire, see the README's *Updating* section: the user runs `periwire self-update` (or the app's *Install* button, the new package…) and then restarts the daemon; never swap program files by hand under a running daemon. `periwire_update_check` only reports; `periwire_doctor` flags a daemon older than the installed program.
+- To update PeriWire, see the README's *Updating* section: the user runs `periwire self-update` (or the app's *Install* button, the new package…), which restarts the daemon too (`periwire restart` after any other kind of update); never swap program files by hand under a running daemon. `periwire_update_check` only reports; `periwire_doctor` flags a daemon older than the installed program.
 - Eject with the default (safe) mode; use `force` only when the user accepts losing unsaved data.
 - The tools move connections only; they cannot read, write or format a device.
-- On Linux, attaching needs root (`sudo periwire daemon`); on macOS it needs Apple's host-controller entitlement or SIP relaxed
+- On Linux, attaching needs root (`periwire start` / `periwire doctor fix` get it themselves; or `sudo periwire daemon`); on macOS it needs Apple's host-controller entitlement or SIP relaxed
   ([docs/MACOS.md](docs/MACOS.md)); on Windows the driver is installed with `periwire driver install`.
 - Webcams and USB audio (isochronous) are carried, but need a quick link (round trip under about 10 ms): run `periwire_link_test {addr, busid}` before attaching one and tell the user the verdict. Verified with a webcam on Linux only; audio, Windows and macOS importing are not verified (macOS cannot import them).
 

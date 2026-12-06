@@ -4,7 +4,7 @@ use crate::export;
 use serde_json::{json, Value};
 
 fn check(id: &str, title: &str, status: &str, detail: impl Into<String>, fix: Option<&str>) -> Value {
-    json!({"id": id, "title": title, "status": status, "detail": detail.into(), "fix": fix})
+    json!({"id": id, "title": title, "status": status, "detail": detail.into(), "fix": fix, "auto": status != "ok" && crate::launch::fix::auto(id)})
 }
 
 /// A check for when the daemon that answered is not the version of the program asking (`daemon` is the version it reports). After an update the
@@ -20,7 +20,7 @@ pub fn version_check(daemon: &str, this: &str) -> Option<Value> {
         "Daemon version",
         "warn",
         format!("the daemon is running {daemon}, but this program is {this}{}", if older { " (the daemon was started before an update)" } else { "" }),
-        Some("restart the daemon so it runs the installed program: `periwire stop`, then start it again (or restart the service: `periwire service install` re-installs and restarts it)"),
+        Some("`periwire restart` (or `periwire doctor fix`) restarts the daemon so it runs the installed program"),
     ))
 }
 
@@ -42,7 +42,7 @@ pub fn run(d: &Daemon) -> Vec<Value> {
                     "Permission to claim devices",
                     "warn",
                     "not running as root; devices can only be shared if udev grants this user access to them",
-                    Some("run the daemon as root (systemd service) or add a udev rule for the devices"),
+                    Some("`periwire doctor fix` restarts the daemon as root (or add a udev rule for the devices)"),
                 ));
             } else {
                 c.push(check("usb-perms", "Permission to claim devices", "ok", if is_root() { "running as root" } else { "ok" }, None));
@@ -65,7 +65,7 @@ pub fn run(d: &Daemon) -> Vec<Value> {
         Ok(()) => c.push(check("import", "Importing devices", "ok", import_detail(), None)),
         Err(e) => {
             let fix = if cfg!(target_os = "linux") {
-                "sudo modprobe vhci-hcd, and run the daemon as root"
+                "`periwire doctor fix` loads the vhci-hcd module and runs the daemon as root (by hand: sudo modprobe vhci-hcd; sudo periwire daemon)"
             } else if cfg!(target_os = "macos") {
                 "needs the com.apple.developer.usb.host-controller-interface entitlement (see docs/MACOS.md)"
             } else if cfg!(windows) {
@@ -83,7 +83,7 @@ pub fn run(d: &Daemon) -> Vec<Value> {
         "Daemon",
         if d.running { "ok" } else { "warn" },
         if d.running { format!("running since {}s, pid {}", crate::events::now() - d.started, std::process::id()) } else { "not running".into() },
-        if d.running { None } else { Some("periwire daemon") },
+        if d.running { None } else { Some("`periwire start` (or `periwire doctor fix`)") },
     ));
     if d.running {
         let ex = d.export.lock().unwrap().clone();
@@ -356,7 +356,7 @@ mod version_tests {
         let c = version_check("0.1.5", "0.1.6").unwrap();
         assert_eq!(c["status"], "warn");
         assert!(c["detail"].as_str().unwrap().contains("started before an update"));
-        assert!(c["fix"].as_str().unwrap().contains("periwire stop"));
+        assert!(c["fix"].as_str().unwrap().contains("periwire restart"));
         let newer = version_check("0.1.10", "0.1.9").unwrap();
         assert!(!newer["detail"].as_str().unwrap().contains("before an update"), "numbers, not text: 0.1.10 is newer than 0.1.9");
     }

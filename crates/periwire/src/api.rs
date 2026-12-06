@@ -60,6 +60,7 @@ pub const METHODS: &[(&str, &str)] = &[
     ("logs", "{lines?} -> recent daemon log lines"),
     ("subscribe", "{} -> stream events on this connection"),
     ("shutdown", "{} -> stop the daemon gracefully"),
+    ("restart", "{} -> stop gracefully and start again as the program that is installed now, with the same rights (after an update); the connection closes; a service is brought back by its service manager"),
 ];
 
 pub async fn dispatch(d: &Arc<Daemon>, method: &str, p: &Value) -> R {
@@ -148,7 +149,7 @@ pub async fn dispatch(d: &Arc<Daemon>, method: &str, p: &Value) -> R {
             let auto = bool_p(p, "auto");
             let read_only = bool_p(p, "read_only");
             if !d.running {
-                return Err(ApiError::new("unsupported", "attach needs the daemon (start it with `periwire daemon`; on Linux as root)"));
+                return Err(ApiError::new("unsupported", "attach needs the daemon (start it with `periwire start`)"));
             }
             crate::attach::can_import().map_err(|e| ApiError::new("unsupported", e))?;
             if let Some(a) = d.atts.find_target(&addr, &busid) {
@@ -258,6 +259,11 @@ pub async fn dispatch(d: &Arc<Daemon>, method: &str, p: &Value) -> R {
         "shutdown" => {
             let _ = d.stop.send(true);
             Ok(json!({"stopping": true}))
+        }
+        "restart" => {
+            crate::launch::request_restart().map_err(failed)?;
+            let _ = d.stop.send(true);
+            Ok(json!({"restarting": true}))
         }
         m => Err(ApiError::new("not_found", format!("unknown method `{m}` (see `methods`)"))),
     }

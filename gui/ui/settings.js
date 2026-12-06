@@ -22,6 +22,7 @@ async function native(cmd, args) {
   if (cmd === "service_install") { demoDm.service = true; return "installed periwire.service (demo)"; }
   if (cmd === "service_uninstall") { demoDm.service = false; return "removed periwire.service (demo)"; }
   if (cmd === "terminal_setup") return "(demo) nothing changed";
+  if (cmd === "restart_daemon") return "restarted: periwire (demo)";
   if (cmd === "self_update") return "updated periwire 0.1.1 -> 0.2.0 (demo: nothing changed)";
   return null;
 }
@@ -29,6 +30,10 @@ async function native(cmd, args) {
 export function initSettings({ S, h, $, esc, modal, toast, setText, vEls, go, ic }) {
   const st = { dm: { info: null, svc: null, busy: "", error: "" }, app: null, update: null, checkedAt: null, phase: "idle", error: "", support: null, cli: undefined, setUp: false, dismissed: null };
   const daemonVersion = () => S.status?.version || null;
+  const ver = (t) => String(t || "").replace(/^v/i, "").split("-")[0].split(".").map((n) => parseInt(n, 10) || 0);
+  const isNewer = (cur, latest) => { const a = ver(cur), b = ver(latest); for (let i = 0; i < 3; i++) { if ((b[i] || 0) !== (a[i] || 0)) return (b[i] || 0) > (a[i] || 0); } return false; };
+  /** The daemon answers `update.check` with ITS version; what this window can install is judged against the app's own (they differ until the daemon is restarted). */
+  const reconcile = () => { if (st.update && st.app) { st.update.current = st.app; st.update.newer = isNewer(st.app, st.update.latest); } };
   const page = vEls.settings;
 
   // ------------------------------------------------------------------ the sidebar line and the banner
@@ -87,8 +92,14 @@ export function initSettings({ S, h, $, esc, modal, toast, setText, vEls, go, ic
 
   const when = (t) => (t ? new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null);
 
+  async function restartDaemon(e) {
+    const b = e.currentTarget; b.disabled = true; b.textContent = "Restarting…";
+    try { toast((await native("restart_daemon")).split("\n").filter(Boolean)[0] || "Restarted", "ok", 7000); }
+    catch (err) { toast(err.message || String(err), "bad", 12000); }
+    finally { b.disabled = false; b.textContent = "Restart daemon"; }
+  }
   function render() {
-    const u = st.update, app = st.app, d = daemonVersion(), v = d || app || "";
+    const u = st.update, app = st.app, d = daemonVersion(), v = app || d || "";
     const newer = !!(u && u.newer), supported = st.support ? st.support.supported : true, busy = st.phase === "checking" || st.phase === "installing";
     // sidebar line
     setText($("#ver-name"), v ? `PeriWire v${v}` : "PeriWire");
@@ -111,7 +122,7 @@ export function initSettings({ S, h, $, esc, modal, toast, setText, vEls, go, ic
     const mm = el("ab-mismatch"), mismatch = !!(app && d && app !== d);
     mm.hidden = !mismatch;
     const mmKey = mismatch ? `${d}|${app}` : "";
-    if (mismatch && mm._key !== mmKey) { mm._key = mmKey; mm.innerHTML = `<b>The daemon is still ${esc(d)}.</b> This app is ${esc(app)}: restart the daemon to finish updating (tray menu: <i>Quit and stop the daemon</i>, then start it again; or <code>periwire stop</code>).`; }
+    if (mismatch && mm._key !== mmKey) { mm._key = mmKey; mm.innerHTML = `<b>The daemon is still ${esc(d)}.</b> This app is ${esc(app)}: restart the daemon to finish updating.`; mm.append(" ", h("button", { class: "btn sm primary", onclick: restartDaemon }, "Restart daemon")); }
     renderDaemon();
     // updates card
     setText(el("ab-up-title"), st.phase === "installing" ? "Installing the update…" : newer ? `PeriWire ${u.latest} is available` : u ? "You're up to date" : st.error ? "Could not check for updates" : "Checking for updates…");
@@ -178,7 +189,7 @@ export function initSettings({ S, h, $, esc, modal, toast, setText, vEls, go, ic
   async function check(quiet) {
     if (st.phase === "checking" || st.phase === "installing") return st.update;
     st.phase = "checking"; st.error = ""; render();
-    try { st.update = await call("update.check"); st.checkedAt = Date.now(); st.phase = "idle"; }
+    try { st.update = await call("update.check"); reconcile(); st.checkedAt = Date.now(); st.phase = "idle"; }
     catch (e) { st.phase = "idle"; if (!st.update) st.error = e.message || String(e); if (!quiet) toast(`Could not check: ${e.message || e}`, "bad", 7000); }
     render(); return st.update;
   }
@@ -227,12 +238,25 @@ export function initSettings({ S, h, $, esc, modal, toast, setText, vEls, go, ic
       h("button", { class: "btn ghost sm", onclick: () => { st.dismissed = u.latest; drawn = ""; paintBanner(); }, "aria-label": "Dismiss" }, "Not now"));
   }
 
-  const refresh = () => { render(); paintBanner(); };
+  /** A daemon that still runs the version from before an update is restarted by the app itself, once per pair of versions and only while nothing is in use
+   * (a restart returns shared devices and ejects imports for a moment); otherwise the banner on this page offers the button. */
+  const triedRestart = new Set();
+  async function autoRestart() {
+    const app = st.app, d = daemonVersion(), s = S.status;
+    if (!app || !d || app === d || !s || demo) return;
+    const key = `${d}|${app}`;
+    if (triedRestart.has(key) || (s.attachments || []).length || (s.sessions || []).length) return;
+    triedRestart.add(key);
+    toast(`Restarting the daemon (${d}) to finish updating to ${app}…`, "ok", 6000);
+    try { toast((await native("restart_daemon")).split("\n").filter(Boolean)[0] || "Restarted", "ok", 7000); }
+    catch (err) { toast(`Could not restart the daemon by itself: ${err.message || err}. Use the Restart daemon button in Settings.`, "bad", 12000); }
+  }
+  const refresh = () => { render(); paintBanner(); autoRestart(); };
   let first = true;
   on("status", (s) => { refresh(); if (first && s) { first = false; if (s.update_check !== false) check(true); } });
   document.addEventListener("periwire:view", refresh);
   loadDaemon();
-  native("app_version").then((v) => { st.app = v; refresh(); }).catch(() => {});
+  native("app_version").then((v) => { st.app = v; reconcile(); refresh(); }).catch(() => {});
   native("update_support").then((t) => { st.support = JSON.parse(t); refresh(); }).catch(() => {});
   native("cli_on_path").then((p) => { st.cli = p; refresh(); }).catch(() => {});
   setInterval(() => { if (S.connected && S.status?.update_check !== false) check(true); }, SIX_HOURS);

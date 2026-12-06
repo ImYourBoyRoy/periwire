@@ -72,6 +72,12 @@ Linux to Linux on one laptop with the installed daemon left alone: two throw-awa
 Raw webcam frames compress about 1.5x with fast compression (12 to 22 ms of one CPU core per frame), so the stream is not compressed.
 Not run: any audio device (no USB audio hardware here; the kernel has no `dummy_hcd` to fake one), transfers *to* a device, Windows and macOS.
 
+### Start, restart, `doctor fix` and update restarts (2026-12-06, 0.1.8)
+
+- **Linux (laptop, Ubuntu):** `start --user`, a second `start` (reports the running one), `restart` (the daemon starts its successor: new pid, same version) and `stop` on throw-away daemons; a root daemon started through the elevated step (`elevated start-daemon`) was restarted by a normal user and stayed root, and stopped through the elevated step; as a systemd service (a transient user unit named `periwire.service`) `restart` made the daemon exit with status 75 and systemd started the new one; `elevated load-module` loaded/persisted `vhci-hcd` and was idempotent (the file was removed afterwards); `self-update --force --to 0.1.7` against the real release replaced the program and the daemon came back as a new process whose `/proc/<pid>/exe` hash is the replaced file's.
+- **macOS (throw-away SIP-off guest, macOS 26.7.3, x86_64):** the build, the 152 unit tests, `mac-probe` OK; `start`, `restart`, `doctor fix` (started the daemon and set up the command, then `self-uninstall`), `self-update --force --to 0.1.7` with a daemon restart, and the launchd service (`service install`, `restart` kept root and changed the pid, `stop`, `service uninstall`). No device was attached on the Mac in this run.
+- **Not run:** the elevation prompts themselves (polkit dialog, `sudo` asking on a terminal, the macOS dialog): the elevated steps were run directly under `sudo`; the Windows side (`start`, `doctor fix`, the driver step) beyond the CI build; a daemon older than 0.1.8 being restarted by the fallback (stop + start through the elevated run); AppImage daemons (they refuse to restart themselves and say so).
+
 ## Not verified yet
 
 - **Daemon control:** the administrator choice and the service buttons through the system's own prompts (polkit, the macOS dialog, UAC) were not clicked: the commands under them were run directly (Linux: `service install --for-user` / `status` / `uninstall` on a systemd host, the socket belongs to the user, no sudo for the user afterwards; Windows: the scheduled task installs, runs and is removed). macOS `service install` (launchd) is unverified.

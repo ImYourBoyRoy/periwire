@@ -44,6 +44,8 @@ fn tools() -> Vec<Value> {
     vec![
         tool("periwire_status", "Compact snapshot: daemon, shares, who uses them, attached remote devices, trusted peers, local devices. detail=true returns the full raw objects.", json!({"detail": {"type": "boolean"}}), &[], true, false),
         tool("periwire_doctor", "Health checks. Returns only problems, each with a fix (verbose=true includes passing checks).", json!({"verbose": {"type": "boolean"}}), &[], true, false),
+        tool("periwire_start", "Start the daemon when it is not running (as root on Linux, which importing needs; the desktop's password dialog or a password-less sudo gives the rights). restart=true restarts a running daemon so it runs the installed program (after an update), keeping its rights. Returns version, pid and whether it is root.", json!({"restart": {"type": "boolean"}, "user": {"type": "boolean", "description": "start without administrator rights (importing then does not work on Linux)"}}), &[], false, false),
+        tool("periwire_doctor_fix", "Fix what periwire_doctor reports where a program can: load the kernel module (and at boot), start or restart the daemon as root, restart an out-of-date daemon, set up the `periwire` command, install the Windows driver. Asks the system for administrator rights once. Without confirmed_by_user it only returns the plan: show it to the user and call again with confirmed_by_user=true after they agree. Trusting a computer and other people's software stay manual (listed under manual).", json!({"confirmed_by_user": confirmed}), &[], false, true),
         tool("periwire_list_devices", "USB devices on THIS computer: busid, id, name, kind, shared, used_by, mounts. A device mounted here cannot be imported until ejected here. detail=true adds all fields.", json!({"detail": {"type": "boolean"}}), &[], true, false),
         tool("periwire_list_remote", "Devices another computer shares with us (needs mutual trust).", json!({"addr": addr}), &["addr"], true, false),
         tool("periwire_share", "Share a local device with trusted computers. read_only write-protects USB storage for every importer.", json!({"spec": spec, "read_only": ro}), &["spec"], false, false),
@@ -159,7 +161,7 @@ fn compact_status(st: &Value, devices: &Value) -> Value {
 
 fn hint(code: &str) -> &'static str {
     match code {
-        "not_running" => " Start the daemon with `periwire daemon` (as root on Linux for importing) or install it with `periwire service install`.",
+        "not_running" => " Start it with periwire_start (or `periwire start`; it runs as root on Linux, which importing needs) or install it with `periwire service install`.",
         "denied" => " The daemon's control socket belongs to another user; run it with `--socket-group` or use sudo.",
         "needs_confirmation" => " Ask the user, and only call again with confirmed_by_user=true after they have said yes.",
         "unsupported" => " Run periwire_doctor for details.",
@@ -167,7 +169,45 @@ fn hint(code: &str) -> &'static str {
     }
 }
 
+/// Run this program again with `args` and return what it printed as JSON (the commands that change the system print their own report).
+async fn run_self(args: &[&str]) -> Result<Value, (String, String)> {
+    let fail = |m: String| ("failed".to_string(), m);
+    let exe = crate::launch::exe().map_err(|e| fail(format!("{e:#}")))?;
+    let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+    let out = tokio::task::spawn_blocking(move || std::process::Command::new(exe).args(args).stdin(std::process::Stdio::null()).output())
+        .await
+        .map_err(|e| fail(e.to_string()))?
+        .map_err(|e| fail(e.to_string()))?;
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    match serde_json::from_str::<Value>(text.trim()) {
+        Ok(v) if v.get("error").is_none() => Ok(v),
+        Ok(v) => Err(fail(v["error"]["message"].as_str().unwrap_or("failed").to_string())),
+        Err(_) => Err(fail(format!("{}{}", text.trim(), String::from_utf8_lossy(&out.stderr).trim()))),
+    }
+}
+
+async fn start_tool(a: &Value) -> Result<Value, (String, String)> {
+    let opts = crate::launch::StartOpts { user: a.get("user").and_then(Value::as_bool) == Some(true), wait: 25 };
+    let restart = a.get("restart").and_then(Value::as_bool) == Some(true);
+    let r = if restart { crate::launch::restart_inner(&opts).await.map(|(st, notes)| (st, notes, false)) } else { crate::launch::start_inner(&opts).await };
+    let (st, notes, already) = r.map_err(|e| ("failed".to_string(), format!("{e:#}")))?;
+    Ok(prune(json!({"result": if already { "already_running" } else if restart { "restarted" } else { "started" }, "version": st["version"], "pid": st["pid"], "root": st["root"], "notes": notes})))
+}
+
 async fn call_tool(name: &str, a: &Value) -> Result<Value, (String, String)> {
+    match name {
+        "periwire_start" => return start_tool(a).await,
+        "periwire_doctor_fix" => {
+            return if a.get("confirmed_by_user").and_then(Value::as_bool) == Some(true) {
+                run_self(&["--json", "doctor", "fix", "--yes"]).await
+            } else {
+                let mut plan = run_self(&["--json", "doctor", "fix", "--dry-run"]).await?;
+                plan["needs_confirmation"] = json!("nothing was changed: show this plan to the user and call again with confirmed_by_user=true after they agree");
+                Ok(plan)
+            };
+        }
+        _ => {}
+    }
     let need = matches!(name, "periwire_attach" | "periwire_eject" | "periwire_disconnect_peer" | "periwire_export" | "periwire_logs");
     let mut b = Backend::open(need).await.map_err(|e| (e.code.clone(), e.message))?;
     let e2 = |e: crate::api::ApiError| (e.code, e.message);

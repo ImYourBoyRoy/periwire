@@ -163,7 +163,47 @@ pub fn print_status(json_out: bool) -> Result<i32> {
     Ok(0)
 }
 
-pub fn self_update(yes: bool, dry_run: bool, to: Option<String>, force: bool, json_out: bool) -> Result<i32> {
+/// What the file part of an update did.
+pub struct Updated {
+    pub code: i32,
+    /// `{updated, from, to, replaced}` when files were replaced.
+    pub done: Option<serde_json::Value>,
+}
+
+/// `periwire self-update`: replace the files, then restart a running daemon so that it runs them (unless `no_restart`).
+pub async fn self_update(yes: bool, dry_run: bool, to: Option<String>, force: bool, no_restart: bool, json_out: bool) -> Result<i32> {
+    let r = tokio::task::spawn_blocking(move || update_files(yes, dry_run, to, force, json_out)).await??;
+    let Some(mut done) = r.done else { return Ok(r.code) };
+    let daemon = if no_restart { json!("kept: restart it with `periwire restart`") } else { restart_daemon().await };
+    if json_out {
+        done["daemon"] = daemon;
+        println!("{done}");
+    } else {
+        println!("updated periwire {} -> {}", done["from"].as_str().unwrap_or(""), done["to"].as_str().unwrap_or(""));
+        match daemon.as_str().unwrap_or("") {
+            "not running" => println!("The daemon is not running: `periwire start` starts it with the new program."),
+            s if s.starts_with("restarted") => println!("The daemon {s}."),
+            s if s.starts_with("kept") => println!("The daemon keeps running the old program until you run `periwire restart` ({s})."),
+            s => println!("Could not restart the daemon ({s}): run `periwire restart`."),
+        }
+        println!("Restart the app to use the new version too. Check where it came from:  gh attestation verify <the downloaded file> --repo ImYourBoyRoy/periwire   (the archive was checked against its SHA-256)");
+    }
+    Ok(r.code)
+}
+
+/// Restart the daemon if one runs. The answer is a short phrase: "not running", "restarted, now 0.1.8 (process 123)" or why not.
+async fn restart_daemon() -> serde_json::Value {
+    if crate::launch::running().await.is_none() {
+        return json!("not running");
+    }
+    match crate::launch::restart_inner(&crate::launch::StartOpts { user: false, wait: 30 }).await {
+        Ok((st, _)) => json!(format!("restarted, now {} (process {})", st["version"].as_str().unwrap_or(""), st["pid"].as_u64().unwrap_or(0))),
+        Err(e) => json!(format!("{e:#}")),
+    }
+}
+
+fn update_files(yes: bool, dry_run: bool, to: Option<String>, force: bool, json_out: bool) -> Result<Updated> {
+    let none = |code| Ok(Updated { code, done: None });
     let current = env!("CARGO_PKG_VERSION");
     let exe = std::env::current_exe().context("cannot tell where this program is")?;
     let appimage = std::env::var_os("APPIMAGE").map(PathBuf::from).filter(|p| p.is_file());
@@ -182,7 +222,7 @@ pub fn self_update(yes: bool, dry_run: bool, to: Option<String>, force: bool, js
                 } else {
                     println!("periwire {current} is the latest release.");
                 }
-                return Ok(0);
+                return none(0);
             }
             latest
         }
@@ -201,7 +241,7 @@ pub fn self_update(yes: bool, dry_run: bool, to: Option<String>, force: bool, js
         places.iter().for_each(|p| println!("  replace {p}"));
     }
     if dry_run {
-        return Ok(0);
+        return none(0);
     }
     if !yes && !ask("Go ahead?")? {
         bail!("cancelled; nothing was changed");
@@ -209,14 +249,7 @@ pub fn self_update(yes: bool, dry_run: bool, to: Option<String>, force: bool, js
 
     install_from(&base, &asset, &tgt)?;
     crate::selfinstall::log(&format!("self-update: {current} -> {version} ({asset}) replaced {}", places.join(", ")));
-    if json_out {
-        println!("{}", json!({"updated": true, "from": current, "to": version, "replaced": places}));
-    } else {
-        println!("updated periwire {current} -> {version}");
-        println!("Restart the daemon and the app to use it (`periwire stop`, then start them again).");
-        println!("Check where it came from:  gh attestation verify <the downloaded file> --repo ImYourBoyRoy/periwire   (the archive was checked against its SHA-256)");
-    }
-    Ok(0)
+    Ok(Updated { code: 0, done: Some(json!({"updated": true, "from": current, "to": version, "replaced": places})) })
 }
 
 /// Download `asset` from `base`, check it against its checksum, and put its programs in place of the current ones. Nothing is changed unless the checksum matches.

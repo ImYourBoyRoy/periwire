@@ -1,4 +1,4 @@
-import { call, on, start, startDaemon, demo } from "./api.js";
+import { call, on, start, startDaemon, fixProblems, demo } from "./api.js";
 import { openPicker } from "./theme.js";
 import { initSettings } from "./settings.js";
 import { PAGES, BASICS, GLOSSARY, EXPERT } from "./help.js";
@@ -372,7 +372,11 @@ function go(id) {
 function renderActions() {
   const a = $("#actions"); const nodes = [];
   nodes.push(h("span", { class: `chip mobile-only ${S.connected ? "ok live" : "bad"}`, html: `<i class="dot"></i>${S.connected ? "daemon running" : "daemon offline"}` }));
-  if (S.view === "health") nodes.push(h("button", { class: "btn", onclick: runDoctor, html: `${ic("refresh")} Run checks` }));
+  if (S.view === "health") {
+    const fixable = (S.doctor || []).some((c) => c.auto && c.status !== "ok");
+    if (fixable) nodes.push(h("button", { class: "btn primary", disabled: S.busy.has("fix") ? "" : null, onclick: fixAll, html: S.busy.has("fix") ? `<span class="spin"></span> Fixing…` : `${ic("wrench")} Fix automatically` }));
+    nodes.push(h("button", { class: "btn", onclick: runDoctor, html: `${ic("refresh")} Run checks` }));
+  }
   if (S.view === "share" && S.status) nodes.push(h("span", { class: `chip ${S.status.export.state === "listening" ? "ok live" : S.status.export.state === "error" ? "bad" : ""}`, html: `<i class="dot"></i>${S.status.export.state === "listening" ? "Listening " + esc(S.status.export.listen) : S.status.export.state === "error" ? "Exporter error" : "Exporter off"}` }));
   const sig = nodes.map((n) => n.outerHTML).join(""); if (a._sig === sig) return; a._sig = sig; a.replaceChildren(...nodes); // not on every status update: that made the header flicker
 }
@@ -640,10 +644,18 @@ function renderTrust() {
 
 // ------------------------------------------------------------------ Health
 const hl = vEls.health; hl.innerHTML = `<div class="list" id="checks"></div><div id="summary" style="margin-top:18px"></div>`;
+async function fixAll() {
+  const ok = await modal({ title: "Fix what can be fixed?", body: "This does what the checks suggest for the items marked as fixable: for example load the kernel module and restart the daemon as administrator, restart an out-of-date daemon, or set up the `periwire` command. Your system may ask for your password once. Nothing is trusted or shared by this: those stay your decision.", actions: [{ label: "Cancel", value: false }, { label: "Fix it", value: true, kind: "primary" }] });
+  if (!ok) return;
+  S.busy.add("fix"); renderActions();
+  try { toast((await fixProblems()).split("\n").filter(Boolean).slice(-2).join(" · ") || "Done", "ok", 8000); }
+  catch (e) { toast(e.message || String(e), "bad", 12000); }
+  finally { S.busy.delete("fix"); await refresh(); await runDoctor(); }
+}
 async function runDoctor() {
   S.doctorLoading = true; renderHealth();
   try { const t0 = Date.now(); const r = await call("doctor"); await new Promise((x) => setTimeout(x, Math.max(0, 500 - (Date.now() - t0)))); S.doctor = r; } catch (e) { toast(e.message, "bad"); }
-  S.doctorLoading = false; renderHealth(); renderNav();
+  S.doctorLoading = false; renderHealth(); renderNav(); renderActions();
 }
 function renderHealth() {
   const box = $("#checks"), sum = $("#summary");

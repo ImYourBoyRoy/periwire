@@ -61,10 +61,10 @@ pub async fn status(b: &mut Backend, json_out: bool) -> Result<i32> {
     if daemon {
         println!("daemon    {} up {}  pid {}{}", green("running"), dur(n(&st, "uptime")), n(&st, "pid"), if st["root"].as_bool() == Some(true) { "  (root)" } else { "" });
         if let Some(w) = crate::doctor::version_check(s(&st, "version"), crate::daemon::VERSION) {
-            println!("{} {}  {}", yellow("!"), w["detail"].as_str().unwrap_or(""), dim("(restart it: periwire stop, then start it again)"));
+            println!("{} {}  {}", yellow("!"), w["detail"].as_str().unwrap_or(""), dim("(`periwire restart`, or `periwire doctor fix`)"));
         }
     } else {
-        println!("daemon    {}  {}", yellow("not running"), dim("(start it: periwire daemon)"));
+        println!("daemon    {}  {}", yellow("not running"), dim("(start it: periwire start)"));
     }
     println!("identity  {}  {}", short_fp(s(&st, "fingerprint")), dim("(full: periwire id)"));
 
@@ -377,7 +377,7 @@ pub async fn update(json_out: bool) -> Result<i32> {
 // ---------- logs / watch ----------
 
 pub async fn logs(lines: usize, follow: bool) -> Result<i32> {
-    let mut c = periwire_client::Client::connect_default().await.map_err(|e| anyhow::Error::from(crate::Exit(3, format!("the daemon is not running ({e}); start it with `periwire daemon`"))))?;
+    let mut c = periwire_client::Client::connect_default().await.map_err(|e| anyhow::Error::from(crate::Exit(3, format!("the daemon is not running ({e}); start it with `periwire start`"))))?;
     let v = c.call("logs", json!({"lines": lines})).await.map_err(|e| anyhow::anyhow!("{e}"))?;
     for l in v.as_array().unwrap() {
         println!("{}", l.as_str().unwrap_or(""));
@@ -395,7 +395,7 @@ pub async fn logs(lines: usize, follow: bool) -> Result<i32> {
 }
 
 pub async fn watch(json_out: bool) -> Result<i32> {
-    let mut c = periwire_client::Client::connect_default().await.map_err(|e| anyhow::Error::from(crate::Exit(3, format!("the daemon is not running ({e}); start it with `periwire daemon`"))))?;
+    let mut c = periwire_client::Client::connect_default().await.map_err(|e| anyhow::Error::from(crate::Exit(3, format!("the daemon is not running ({e}); start it with `periwire start`"))))?;
     c.call("subscribe", json!({})).await.map_err(|e| anyhow::anyhow!("{e}"))?;
     while let Some(ev) = c.next_event().await {
         if json_out {
