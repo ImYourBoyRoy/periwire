@@ -192,7 +192,7 @@ jobs:
         uses: actions/attest-build-provenance@v3
         with:
           subject-path: dist/*
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           draft: true # review the notes and the files, then publish it yourself
           generate_release_notes: true
